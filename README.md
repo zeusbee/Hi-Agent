@@ -68,3 +68,7 @@ curl -N http://127.0.0.1:8080/v1/sessions/demo/runs \
 `delta` 是客户端已看到的文本，`done` 才是服务端确认提交。若启用了本服务的 `HARNESS_API_TOKEN`，请求还需带上 `Authorization: Bearer <token>`。该服务面向本地教学，默认仅监听回环地址；内置文件工具只读，没有 shell，也不提供多租户隔离。
 
 **继续阅读：** [实现原理与模块地图](docs/guide.md) · [HTTP API](docs/guide.md#http-api) · [测试与验证](docs/guide.md#测试与验证) · [部署边界](docs/guide.md#部署边界)
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
