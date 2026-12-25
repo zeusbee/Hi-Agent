@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"github.com/zeusbee/Hi-Agent/contextwindow"
 	"github.com/zeusbee/Hi-Agent/harness"
-	d "github.com/zeusbee/Hi-Agent/internal/chapterdemo"
+	d "github.com/zeusbee/Hi-Agent/internal/demo"
 	"strings"
 )
 

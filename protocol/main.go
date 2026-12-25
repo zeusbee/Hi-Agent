@@ -4,7 +4,7 @@ package main
 import (
 	"fmt"
 	"github.com/zeusbee/Hi-Agent/harness"
-	d "github.com/zeusbee/Hi-Agent/internal/chapterdemo"
+	d "github.com/zeusbee/Hi-Agent/internal/demo"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +13,7 @@ import (
 )
 
 func main() {
-	dir, err := os.MkdirTemp("", "chapter-http-")
+	dir, err := os.MkdirTemp("", "demo-http-")
 	d.Must(err)
 	defer os.RemoveAll(dir)
 	e := d.Engine(d.Echo(), harness.NewRegistry(), dir, 0)

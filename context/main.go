@@ -4,7 +4,7 @@ package main
 import (
 	"context"
 	"github.com/zeusbee/Hi-Agent/harness"
-	d "github.com/zeusbee/Hi-Agent/internal/chapterdemo"
+	d "github.com/zeusbee/Hi-Agent/internal/demo"
 )
 
 func main() {

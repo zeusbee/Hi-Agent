@@ -4,12 +4,12 @@ package main
 import (
 	"context"
 	"github.com/zeusbee/Hi-Agent/harness"
-	d "github.com/zeusbee/Hi-Agent/internal/chapterdemo"
+	d "github.com/zeusbee/Hi-Agent/internal/demo"
 	"os"
 )
 
 func main() {
-	dir, err := os.MkdirTemp("", "chapter-loop-")
+	dir, err := os.MkdirTemp("", "demo-loop-")
 	d.Must(err)
 	defer os.RemoveAll(dir)
 	r := harness.NewRegistry()

@@ -5,11 +5,11 @@ import (
 	"context"
 	"flag"
 	"github.com/zeusbee/Hi-Agent/harness"
-	d "github.com/zeusbee/Hi-Agent/internal/chapterdemo"
+	d "github.com/zeusbee/Hi-Agent/internal/demo"
 )
 
 func main() {
-	dir := flag.String("sessions", ".sessions/chapter05", "会话目录")
+	dir := flag.String("sessions", ".sessions/session", "会话目录")
 	flag.Parse()
 	e := d.Engine(d.Echo(), harness.NewRegistry(), *dir, 0)
 	_, err := e.Run(context.Background(), "demo", "持久化问候", nil)

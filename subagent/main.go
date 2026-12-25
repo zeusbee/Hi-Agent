@@ -4,12 +4,12 @@ package main
 import (
 	"context"
 	"github.com/zeusbee/Hi-Agent/harness"
-	d "github.com/zeusbee/Hi-Agent/internal/chapterdemo"
+	d "github.com/zeusbee/Hi-Agent/internal/demo"
 	"os"
 )
 
 func main() {
-	dir, err := os.MkdirTemp("", "chapter-child-")
+	dir, err := os.MkdirTemp("", "demo-child-")
 	d.Must(err)
 	defer os.RemoveAll(dir)
 	model := d.ModelFunc(func(ctx context.Context, ms []harness.Message, specs []harness.ToolSpec, emit func(string) error) (harness.Message, harness.Usage, error) {

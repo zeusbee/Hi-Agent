@@ -1,6 +1,6 @@
-// Package chapterdemo supplies deterministic offline fixtures, not a real LLM.
-// Chapter orchestration lives in each main, not in a shared dispatch function.
-package chapterdemo
+// Package demo supplies deterministic offline fixtures, not a real LLM.
+// Example orchestration lives in each main, not in a shared dispatch function.
+package demo
 
 import (
 	"context"
