@@ -69,6 +69,3 @@ curl -N http://127.0.0.1:8080/v1/sessions/demo/runs \
 
 **继续阅读：** [实现原理与模块地图](docs/guide.md) · [HTTP API](docs/guide.md#http-api) · [测试与验证](docs/guide.md#测试与验证) · [部署边界](docs/guide.md#部署边界)
 
-## 许可证
-
-本项目采用 [MIT 许可证](LICENSE)。
