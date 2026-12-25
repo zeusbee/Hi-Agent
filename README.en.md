@@ -67,4 +67,4 @@ A `delta` event carries text as it arrives; `done` confirms the server has commi
 
 Hi-Agent is designed for local learning. By default the server listens on loopback, its file tool is read-only, and it exposes no shell tool. It does not isolate tenants.
 
-**Further reading (in Chinese):** [Architecture and package map](docs/guide.md) · [HTTP API](docs/guide.md#http-api) · [Testing](docs/guide.md#测试与验证) · [Deployment limits](docs/guide.md#部署边界)
+**Further reading:** [Technical guide](docs/guide.en.md) · [Package map](docs/guide.en.md#package-map) · [HTTP API](docs/guide.en.md#http-api) · [Testing](docs/guide.en.md#testing) · [Deployment limits](docs/guide.en.md#deployment-limits)
