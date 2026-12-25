@@ -11,7 +11,7 @@
 
 功能路线来自用户指定的微信文章：[《从0到1手搓一个 Agent Harness》](https://mp.weixin.qq.com/s/54tW3NQqVDbXWH-Xu6SxGg)。
 
-本次按要求首先用 `curl -L --max-time 45` 获取该链接，实际返回微信“环境异常，完成验证后即可继续访问”验证页，**未取得文章完整正文**。用户提供的上下文说此前 `web_fetch` 内容在 6.3 截断，但本项目实现过程没有拿到该截断正文，不能声称已逐段核对原文，也没有绕过验证。
+此前仓库 README 记录：访问该链接返回微信“环境异常，完成验证后即可继续访问”验证页，未取得文章完整正文；此前上下文还提到 `web_fetch` 内容在 6.3 截断。本次目录重构仅检查并修改现有仓库，**没有重新获取或核验文章正文**，因此不能声称已逐段核对原文。下表的十阶段对应用户明确给出的路线，而非经全文核实的原文章节编号。
 
 因此，这不是原文章代码的逐行移植，而是依据用户列明的功能路线进行的独立 Go 实现。本文的运行机制解释是根据本仓库源码重新撰写。特别是下列部分全部为**自主设计**，不归因于原文：类型/包划分、SSE 严格结束校验、事务式 JSONL 格式、整次用户请求回退语义、确定性有损压缩、对外 HTTP 协议、安全文件读取、MCP 子集和 subagent 的隔离/限流策略。未来获得全文后可以进一步对照，不应将当前行为误认为与原文完全一致。
 
@@ -110,10 +110,43 @@ subagent 是一个特殊的内置模型工具。它只收到 `task`，使用独�
 
 绝对路径不代表程序可信：管理员仍然可以显式配置一个危险程序，包括解释器。MCP 服务可以访问其操作系统用户能访问的全部资源；这里不是 OS 沙箱。必须审计服务并用低权限账号/容器隔离。关闭只保证杀死直接子进程，不保证清理它派生的整棵进程树。
 
-## 7. 项目结构
+## 7. 十阶段目录与逐章运行
+
+这是**一个仓库、一个 Go module 的完整项目**，不是十套复制的服务。以下命令均在 GitHub 仓库根目录（`go-agent-harness/`）执行；本文件就是该仓库的根 `README.md`。章节默认使用明确标注的确定性离线模型，目的是稳定观察协议与状态变化，不冒充真实大模型推理。实际供应商连接在完整入口中使用 `harness.OpenAI`。
+
+| 阶段 / 独立目录 | 原理与真实示例职责 | 运行命令 |
+| --- | --- | --- |
+| 01 `chapters/01-chat` | 直接调用 Model.Complete，一次 user → assistant；不创建 Engine | `go run ./chapters/01-chat` |
+| 02 `chapters/02-context` | 调用者保存消息切片，追加第一轮回答后继续第二轮；输出历史长度变化 | `go run ./chapters/02-context` |
+| 03 `chapters/03-tool-call` | 手动请求工具调用、执行 sum、关联 tool_call_id、再请求最终答案；没有自动循环 | `go run ./chapters/03-tool-call` |
+| 04 `chapters/04-agent-loop` | RunHistory 自动完成模型→工具→模型，有轮次、超时和并行边界；输出事件，不持久化对话 | `go run ./chapters/04-agent-loop` |
+| 05 `chapters/05-session` | Run 写入 JSONL，再重新创建 Store 读取 commit；重复运行会累积同一会话 | `go run ./chapters/05-session` |
+| 06 `chapters/06-tools` | 独立注册工具、输出 schema、拒绝重复名，分别展示成功、缺参、未知工具 | `go run ./chapters/06-tools` |
+| 07 `chapters/07-protocol` | 启动随机 loopback 端口的真实 HTTP 服务，以 Bearer 发出 JSON 和 SSE 请求，打印响应后退出 | `go run ./chapters/07-protocol` |
+| 08 `chapters/08-compaction` | 直接复用 contextwindow 包，裁掉包含工具链的旧回合、保留 system/最新 user，并演示预算不足 | `go run ./chapters/08-compaction` |
+| 09 `chapters/09-mcp` | 启动自身的 --server 模式作为真实子进程，完成 initialize/list/call 后关闭；不是调用空壳 | `go run ./chapters/09-mcp` |
+| 10 `chapters/10-subagent` | 父模型委派子任务，子历史独立，子任务调用 sum，父任务汇总工具返回值 | `go run ./chapters/10-subagent` |
+
+01–03 展开最小原语，04 才引入自动循环；05 引入磁盘事务。06/08/09 分别可以脱离 Engine 使用工具注册、上下文算法、MCP 适配器，07 和 10 再展示完整运行时的协议与委派路径。因此各章不是把同一个启动入口换个目录调用。03 的手写编排仅用于解释协议，完整服务仍只使用一套 Engine。
+
+05 默认写 `.sessions/chapter05/demo.jsonl`，可用 `-sessions /tmp/my-chapter05` 改目录；不要与其他进程同时使用同一目录。04/07/10 创建临时 Store 目录并在结束时清理；04 的 RunHistory 不写会话事务，临时 Store 只是满足完整 Engine 的构造依赖。09 使用 `os.Executable` 的绝对路径，不依赖 Go 在精简子进程 PATH 中可用；该演示 server 仅供协议教学，不是通用 MCP 服务。07 不是常驻服务，常驻入口请用 `cmd/harness`。
+
+### 复用边界（务实拆包）
+
+- `contextwindow/`：与模型供应商、工具、持久化无关的泛型整回合压缩算法；Engine 与第08章共同调用，有独立测试。
+- `harness/`：保留相互紧密关联的消息类型、模型协议、运行时、工具、存储、MCP 与 HTTP，按源文件分责。没有强行拆成十个底层包，避免类型转换和循环依赖。新增 `RunHistory` 与 `Registry.Execute` 让章节复用真实实现，而不是复制执行逻辑。
+- `internal/chapterdemo/`：仅供教学的 ModelFunc、确定性模型、sum 工具和少量构造/输出辅助；不参与完整服务启动，不包含按章节分发的统一入口。
+- `chapters/`：每章各自的 `main.go` 负责不同编排，均为可直接运行的独立 Go command，不是独立 module。
+
+### 项目结构
 
 ```text
-cmd/harness/main.go          配置、环境变量、启动/优雅退出
+cmd/harness/main.go          配置、环境变量、启动/优雅退出（完整入口）
+chapters/01-chat ... 10-subagent/  十个阶段，各自 main.go，命令见上表
+internal/chapterdemo/        离线模型与教学辅助，不是生产入口
+contextwindow/              独立压缩算法与测试
+harness/history.go          无磁盘历史循环与公开工具执行接口
+harness/history_test.go     无磁盘循环与调用方历史不被修改测试
 harness/model.go             OpenAI HTTP 与 SSE 聚合
 harness/engine.go            回合状态机、并行、预算压缩、subagent
 harness/tools.go             工具注册、错误隔离、受限文件读取
@@ -200,6 +233,7 @@ curl -sS http://127.0.0.1:8080/healthz \
 ```bash
 go test -race ./...
 go vet ./...
+go build ./...
 go test -cover ./...
 ```
 

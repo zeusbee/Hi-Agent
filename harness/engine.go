@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zeusbee/Hi-Agent/contextwindow"
 )
 
 type Options struct {
@@ -93,27 +95,7 @@ func (e *Engine) Run(ctx context.Context, id, input string, sink Sink) ([]Messag
 // compact drops whole old user turns, never separating tool calls from results.
 // This is deterministic lossy compaction, not model-generated summarization.
 func compact(ms []Message, budget int) ([]Message, error) {
-	size := func(m []Message) int { b, _ := json.Marshal(m); return len(b) }
-	for size(ms) > budget {
-		first := -1
-		next := -1
-		for i, m := range ms {
-			if m.Role == "user" {
-				if first < 0 {
-					first = i
-				} else {
-					next = i
-					break
-				}
-			}
-		}
-		if next < 0 {
-			return nil, errors.New("latest turn exceeds context byte budget")
-		}
-		prefix := append([]Message(nil), ms[:first]...)
-		ms = append(prefix, ms[next:]...)
-	}
-	return ms, nil
+	return contextwindow.Compact(ms, budget, func(m Message) string { return m.Role })
 }
 func (e *Engine) loop(ctx context.Context, history []Message, emit Sink) ([]Message, error) {
 	for round := 0; round < e.Options.MaxRounds; round++ {
