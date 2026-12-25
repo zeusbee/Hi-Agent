@@ -11,7 +11,7 @@
 
 功能路线来自用户指定的微信文章：[《从0到1手搓一个 Agent Harness》](https://mp.weixin.qq.com/s/54tW3NQqVDbXWH-Xu6SxGg)。
 
-此前仓库 README 记录：访问该链接返回微信“环境异常，完成验证后即可继续访问”验证页，未取得文章完整正文；此前上下文还提到 `web_fetch` 内容在 6.3 截断。本次目录重构仅检查并修改现有仓库，**没有重新获取或核验文章正文**，因此不能声称已逐段核对原文。下表的十个功能示例对应用户明确给出的路线，不代表已经全文核实的原文结构。
+此前仓库 README 记录：访问该链接返回微信“环境异常，完成验证后即可继续访问”验证页，未取得文章完整正文；此前上下文还提到 `web_fetch` 内容在 6.3 截断。本次目录重构仅检查并修改现有仓库，**没有重新获取或核验文章正文**，因此不能声称已逐段核对原文。当前功能模块对应用户明确给出的路线，不代表已经全文核实的原文结构。
 
 因此，这不是原文章代码的逐行移植，而是依据用户列明的功能路线进行的独立 Go 实现。本文的运行机制解释是根据本仓库源码重新撰写。特别是下列部分全部为**自主设计**，不归因于原文：类型/包划分、SSE 严格结束校验、事务式 JSONL 格式、整次用户请求回退语义、确定性有损压缩、对外 HTTP 协议、安全文件读取、MCP 子集和 subagent 的隔离/限流策略。未来获得全文后可以进一步对照，不应将当前行为误认为与原文完全一致。
 
@@ -35,7 +35,7 @@
 
 模型只提出“接下来输出什么或调用什么工具”。Harness 必须决定：调用是否允许、最多执行多久、怎样处理并行和错误、哪些历史传给下一次模型、断线后恢复到哪里。
 
-核心状态机在 `harness/engine.go`：
+核心状态机在 `engine/loop.go`：
 
 ```text
 取会话锁 → 恢复最后一次 commit → begin → 追加 user
@@ -110,62 +110,31 @@ subagent 是一个特殊的内置模型工具。它只收到 `task`，使用独�
 
 绝对路径不代表程序可信：管理员仍然可以显式配置一个危险程序，包括解释器。MCP 服务可以访问其操作系统用户能访问的全部资源；这里不是 OS 沙箱。必须审计服务并用低权限账号/容器隔离。关闭只保证杀死直接子进程，不保证清理它派生的整棵进程树。
 
-## 7. 功能目录与独立运行
+## 7. 真实模块边界与入口
 
-这是**一个仓库、一个 Go module 的完整项目**，不是十套复制的服务。以下命令均在仓库根目录（`go-agent-harness/`）执行；本文件就是该仓库的根 `README.md`。示例默认使用明确标注的确定性离线模型，目的是稳定观察协议与状态变化，不冒充真实大模型推理。实际供应商连接在完整入口中使用 `harness.OpenAI`。十个示例直接放在根目录，以功能命名，不使用数字前缀或额外的父目录。
+根目录是可复用实现包，`examples/` 才是离线演示。没有保留集中实现的 harness 包或转发空壳。
 
-| 功能目录 | 原理与真实示例职责 | 运行命令 |
-| --- | --- | --- |
-| `chat/` | 直接调用 Model.Complete，一次 user → assistant；不创建 Engine | `go run ./chat` |
-| `context/` | 调用者保存消息切片，追加第一轮回答后继续第二轮；输出历史长度变化 | `go run ./context` |
-| `toolcall/` | 手动请求工具调用、执行 sum、关联 tool_call_id、再请求最终答案；没有自动循环 | `go run ./toolcall` |
-| `agentloop/` | RunHistory 自动完成模型→工具→模型，有轮次、超时和并行边界；输出事件，不持久化对话 | `go run ./agentloop` |
-| `session/` | Run 写入 JSONL，再重新创建 Store 读取 commit；重复运行会累积同一会话 | `go run ./session` |
-| `tools/` | 独立注册工具、输出 schema、拒绝重复名，分别展示成功、缺参、未知工具 | `go run ./tools` |
-| `protocol/` | 启动随机 loopback 端口的真实 HTTP 服务，以 Bearer 发出 JSON 和 SSE 请求，打印响应后退出 | `go run ./protocol` |
-| `compaction/` | 直接复用 contextwindow 包，裁掉包含工具链的旧回合、保留 system/最新 user，并演示预算不足 | `go run ./compaction` |
-| `mcp/` | 启动自身的 --server 模式作为真实子进程，完成 initialize/list/call 后关闭；不是调用空壳 | `go run ./mcp` |
-| `subagent/` | 父模型委派子任务，子历史独立，子任务调用 sum，父任务汇总工具返回值 | `go run ./subagent` |
-
-`chat`、`context`、`toolcall` 展开最小原语，`agentloop` 引入自动循环，`session` 引入磁盘事务。`tools`、`compaction`、`mcp` 分别可以脱离 Engine 使用工具注册、上下文算法、MCP 适配器；`protocol` 和 `subagent` 展示完整运行时的协议与委派路径。因此各示例不是把同一个启动入口换个目录调用。`toolcall` 的手写编排仅用于解释协议，完整服务仍只使用一套 Engine。
-
-`session` 默认写 `.sessions/session/demo.jsonl`，可用 `-sessions /tmp/my-session` 改目录；不要与其他进程同时使用同一目录。`agentloop`、`protocol`、`subagent` 创建临时 Store 目录并在结束时清理；`agentloop` 的 RunHistory 不写会话事务，临时 Store 只是满足完整 Engine 的构造依赖。`mcp` 使用 `os.Executable` 的绝对路径，不依赖 Go 在精简子进程 PATH 中可用；该演示 server 仅供协议教学，不是通用 MCP 服务。`protocol` 不是常驻服务，常驻入口请用 `cmd/harness`。
-
-### 复用边界（务实拆包）
-
-- `contextwindow/`：与模型供应商、工具、持久化无关的泛型整回合压缩算法；Engine 与 `compaction` 共同调用，有独立测试。
-- `harness/`：保留相互紧密关联的消息类型、模型协议、运行时、工具、存储、MCP 与 HTTP，按源文件分责。没有强行拆成十个底层包，避免类型转换和循环依赖。`RunHistory` 与 `Registry.Execute` 让示例复用真实实现，而不是复制执行逻辑。
-- `internal/demo/`：仅供教学的 ModelFunc、确定性模型、sum 工具和少量构造/输出辅助；不参与完整服务启动，不包含按功能分发的统一入口。
-- 根目录十个功能示例：各自的 `main.go` 负责不同编排，均为可直接运行的独立 Go command，不是独立 module。
-
-### 项目结构
+依赖 DAG（箭头为依赖）：`cmd/harness → protocol、engine、chat、tools、session、mcp`；`protocol → engine、session、core`；`engine → tools、session、compaction、core`；`mcp → tools、session、core`；`chat、tools、session → core`；`compaction → core`。core 不依赖任何功能包。
 
 ```text
-cmd/harness/main.go          配置、环境变量、启动/优雅退出（完整入口）
-chat/main.go                单轮聊天
-context/main.go             多轮上下文
-toolcall/main.go            手动工具调用
-agentloop/main.go           自动执行循环
-session/main.go             会话持久化
-tools/main.go               工具注册与执行
-protocol/main.go            HTTP JSON/SSE 协议
-compaction/main.go          上下文压缩
-mcp/main.go                 MCP 子进程集成
-subagent/main.go            子任务委派
-internal/demo/              离线模型与教学辅助，不是生产入口
-contextwindow/              独立压缩算法与测试
-harness/history.go          无磁盘历史循环与公开工具执行接口
-harness/history_test.go     无磁盘循环与调用方历史不被修改测试
-harness/model.go             OpenAI HTTP 与 SSE 聚合
-harness/engine.go            回合状态机、并行、预算压缩、subagent
-harness/tools.go             工具注册、错误隔离、受限文件读取
-harness/store.go             JSONL、会话锁、恢复/回退
-harness/mcp.go               显式 stdio JSON-RPC MCP 客户端
-harness/http.go              对外会话 HTTP/JSON/SSE
-harness/harness_test.go      离线 mock HTTP/模型、文件隔离、MCP 子进程等测试
-config.example.json         无秘密的完整配置
-.github/workflows/go.yml    race 测试、vet、build 与差异格式检查
+core/          messages.go（消息/调用）、model.go（模型契约/规格/usage）、events.go（事件）
+chat/          http.go（上游请求/JSON回退）、sse.go（增量聚合/结束校验）、*_test.go
+engine/        options.go（构造/限制）、session.go（事务运行）、loop.go（状态机）
+               parallel.go（有界并行/顺序）、subagent.go（独立历史/深度限流）
+               history.go（无磁盘运行）、engine_test.go、history_test.go
+session/       store.go（会话锁/快照/ID）、events.go（追加/fsync）、recovery.go（恢复截断）、*_test.go
+tools/         registry.go（注册/规格）、execute.go（错误/panic/截断）、files.go（受限读取）、*_test.go
+protocol/      http.go（JSON/SSE路由）、auth.go（Bearer鉴权）、*_test.go
+mcp/           process.go（进程/生命周期）、jsonrpc.go（请求/取消/响应）、protocol.go（协商/发现/绑定）、*_test.go
+compaction/    compact.go（消息窗口策略）、window.go（泛型整回合算法）、compact_test.go、window_test.go
+internal/demo/ demo.go（离线模型与测试工具，使用真实功能包）
+cmd/harness/   main.go（配置/装配/启动/退出）
+examples/      chat、context、toolcall、agentloop、session、tools、protocol、compaction、mcp、subagent
 ```
+
+完整服务：`go run ./cmd/harness -config config.example.json`。
+离线示例：`go run ./examples/chat`，其余同样使用 `go run ./examples/<功能>`。
+MCP 示例会启动自身作为真实协议子进程；session 示例会写本地会话，其余临时状态按示例清理。示例不承担真实实现职责。
 
 ## 8. 启动
 
