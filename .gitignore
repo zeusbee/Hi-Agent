@@ -1,0 +1,7 @@
+.sessions/
+workspace/
+.env
+config.local.json
+/harness-server
+*.test
+coverage.out

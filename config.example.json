@@ -1,0 +1,14 @@
+{
+  "listen": "127.0.0.1:8080",
+  "base_url": "https://api.openai.com/v1",
+  "model": "gpt-4o-mini",
+  "workspace": "workspace",
+  "sessions": ".sessions",
+  "max_rounds": 8,
+  "parallel": 4,
+  "context_bytes": 64000,
+  "max_depth": 2,
+  "subagent_parallel": 2,
+  "tool_timeout_seconds": 30,
+  "mcp": []
+}
