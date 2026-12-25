@@ -1,4 +1,4 @@
-# Hi-Agent · 用 Go 标准库拆解 AI Agent
+# Hi-Agent · 拆解  Agent Harness
 
 模型说「调用工具」之后，谁来执行？回答已经显示在屏幕上，进程突然退出，下次对话还记得吗？Hi-Agent 是写给 Go 开发者的教学型 **Agent Harness**：从提出工具调用，到执行、回填结果和提交会话，每一步都有可运行的代码。
 
